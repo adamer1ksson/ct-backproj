@@ -2,6 +2,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from skimage.data import shepp_logan_phantom
 from skimage.transform import iradon, radon, resize
+from concurrent.futures import ProcessPoolExecutor
 
 def disc_ft(mat: np.ndarray):
     mat = mat.astype(complex)
@@ -36,35 +37,43 @@ class FBP:
         return inv_disc_ft(padded_filtered_sinogram_ft)[:self.N, :]
 
     def _calculate_point(self, x: float, y: float) -> float:
+        print(x,y)
         x = x-self.N//2
         y = y-self.N//2
         res = 0.0
         filtered_projection = self._filtered_projection(self.sinogram)
-        indices = np.round(np.clip(x*np.cos(self.theta) + y*np.sin(self.theta), 0, self.N-1)).astype(int)
+        indices = np.round(np.clip(x*np.cos(self.theta) + y*np.sin(self.theta) + self.N//2, 0, self.N-1)).astype(int)
         for i in range(self.M):
             res += filtered_projection[indices[i], i]
         return np.pi*res/self.M
 
+    def _calculate_row(self, x: float, y_dim: int) -> np.ndarray:
+        return np.array([self._calculate_point(x,y) for y in range(y_dim)])
+
     def reconstruct(self, x_dim: int, y_dim: int) -> np.ndarray:
-        image = np.zeros((x_dim, y_dim))
-        for x in range(x_dim):
-            for y in range(y_dim):
-                image[x, y] = self._calculate_point(x, y)
-                print(f"{x}, {y}")
-        return image
+        with ProcessPoolExecutor() as ex:
+            rows = list(ex.map(self._calculate_row, range(x_dim), [y_dim]*x_dim))
+        return np.array(rows).astype(float)
+        # image = np.zeros((x_dim, y_dim))
+        # for x in range(x_dim):
+        #     for y in range(y_dim):
+        #         image[x, y] = self._calculate_point(x, y)
+        #         print(f"{x}, {y}")
+        # return image
 
     def error(self, image) -> float:
         return 0.0
 
 
 def main():
-    image = resize(shepp_logan_phantom(), (32, 32), anti_aliasing=True)
+    N = 32
+    image = resize(shepp_logan_phantom(), (N, N), anti_aliasing=True)
     x_dim, y_dim = image.shape
 
-    theta = np.linspace(0.0, np.pi, 32, endpoint=False)
-    sinogram = radon(image, theta=theta, circle=False)
+    theta = np.linspace(0.0, 180, N, endpoint=False)
+    sinogram = radon(image, theta=theta, circle=True)
 
-    app = FBP(sinogram, theta)
+    app = FBP(sinogram, np.deg2rad(theta))
     image_reconstructed = app.reconstruct(x_dim, y_dim)
     plt.figure()
     plt.imshow(image_reconstructed, cmap="gray")
@@ -73,3 +82,6 @@ def main():
 
 if __name__=="__main__":
     main()
+
+
+
