@@ -2,8 +2,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from skimage.data import shepp_logan_phantom
 from skimage.transform import iradon, radon, resize
-from concurrent.futures import ProcessPoolExecutor
-
+import time
 
 def dft(mat: np.ndarray):
     mat = mat.astype(complex)
@@ -25,12 +24,18 @@ class FBP:
     def __init__(self, sinogram: np.ndarray, theta: np.ndarray, x_dim, y_dim):
         self.sinogram = sinogram
         self.theta = theta
+        self.cos_theta = np.cos(theta)
+        self.sin_theta = np.sin(theta)
         self.x_dim = x_dim
         self.y_dim = y_dim
 
         self.N, self.M = self.sinogram.shape
 
-        self.filtered_projection = self._filtered_projection(self.sinogram)
+        start = time.time()
+        self.filtered_projection = self._filtered_projection(self.sinogram).real
+        print(f"Time, filtered_projection: {time.time()-start}")
+        
+        self.image_reconstructed = np.zeros((self.x_dim, self.y_dim))
 
     def _filtered_projection(self, sinogram: np.ndarray) -> np.ndarray:
         padded_sinogram = np.zeros((2*self.N, self.M), dtype=complex)
@@ -41,24 +46,33 @@ class FBP:
         padded_filtered_sinogram_ft = padded_sinogram_ft * ramp[:, None] # Hadamard product
         return inv_dft(padded_filtered_sinogram_ft)[:self.N, :]
 
-    def _calculate_point(self, x: float, y: float) -> float:
-        print(x,y)
-        x = x-self.N//2
-        y = y-self.N//2
-        indices = np.round(np.clip(x*np.cos(self.theta) + y*np.sin(self.theta) + self.N//2, 0, self.N-1)).astype(int)
-        res = np.sum([self.filtered_projection[indices[i], i] for i in range(self.M)])
-        return np.pi*res/self.M
-
-    def _calculate_row(self, x: float, y_dim: int) -> np.ndarray:
-        return np.array([self._calculate_point(x,y) for y in range(y_dim)])
-
     def reconstruct(self) -> np.ndarray:
-        with ProcessPoolExecutor() as ex:
-            rows = list(ex.map(self._calculate_row, range(self.x_dim), [self.y_dim]*self.x_dim))
-        return np.array(rows).astype(float)
+        start = time.time()
+        x, y = np.mgrid[:self.x_dim, :self.y_dim] - self.N//2
+        for i in range(self.M):
+            t = np.round(y*self.cos_theta[i] - x*self.sin_theta[i] + self.N //2).astype(int)
+            t = np.clip(t, 0, self.N - 1)
+            self.image_reconstructed += self.filtered_projection[t, i]
+        self.image_reconstructed = np.pi*self.image_reconstructed/self.M
+        print(f"Time, reconstruct: {time.time() - start}")
+        return self.image_reconstructed
 
-    def error(self, image) -> float:
+    def plot(self):
+        plt.figure()
+        plt.imshow(self.image_reconstructed, cmap="gray")
+        plt.colorbar()
+        plt.show()
+
+    def error(self, image: np.ndarray) -> float:
+        print("Max error: ", np.max(np.abs(image-self.image_reconstructed)))
         return 0.0
+
+    def plot_error(self, image: np.ndarray) -> None:
+        plt.figure()
+        plt.imshow(np.abs(image-self.image_reconstructed), cmap="gray")
+        plt.colorbar()
+        plt.show()
+        return None
 
 
 def main():
@@ -66,16 +80,16 @@ def main():
     image = resize(shepp_logan_phantom(), (N, N), anti_aliasing=True)
     x_dim, y_dim = image.shape
 
-    theta = np.linspace(0.0, 180, 10*N, endpoint=False)
+    theta = np.linspace(0.0, 180, 50*N, endpoint=False)
     sinogram = radon(image, theta=theta, circle=True)
 
     app = FBP(sinogram, np.deg2rad(theta), x_dim, y_dim)
-    image_reconstructed = app.reconstruct()
-    plt.figure()
-    plt.imshow(image_reconstructed, cmap="gray")
-    plt.colorbar()
-    plt.show()
-    print(np.max(np.abs(image-image_reconstructed)))
+    print(app.M)
+    app.reconstruct()
+    app.plot()
+    app.plot_error(image)
+    app.error(image)
+
 
 if __name__=="__main__":
     main()
