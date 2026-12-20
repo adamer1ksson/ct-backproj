@@ -84,6 +84,7 @@ def main():
     sinogram = radon(image, theta=theta, circle=True)
 
     app = FBP(sinogram, np.deg2rad(theta), x_dim, y_dim)
+    print(sinogram.shape)
     print(app.M)
     app.reconstruct()
     app.plot()

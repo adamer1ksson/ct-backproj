@@ -1,0 +1,6 @@
+CompileFlags:
+  Add:
+    - -std=c++23
+    - -Iinclude/
+    - -I/opt/homebrew/include/eigen3
+    - -DEIGEN_USE_BLAS
