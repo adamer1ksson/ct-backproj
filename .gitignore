@@ -1,2 +1,4 @@
 .venv/
 __pycache__/
+data/sinogram.csv
+data/theta.csv

@@ -91,9 +91,18 @@ def main():
     app.plot_error(image)
     app.error(image)
 
+def save_data_for_cpp():
+    image = shepp_logan_phantom()
+    x_dim, y_dim = image.shape
+
+    theta = np.linspace(0.0, 180, 50*x_dim, endpoint=False)
+    sinogram = radon(image, theta=theta, circle=True)
+    np.savetxt("data/sinogram.csv", sinogram, delimiter=",")
+    np.savetxt("data/theta.csv", np.deg2rad(theta), delimiter=",")
 
 if __name__=="__main__":
-    main()
+    main() 
+    
 
 
 
