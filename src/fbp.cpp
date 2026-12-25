@@ -32,11 +32,12 @@ Eigen::MatrixXd FilteredBackProjection::filteredProjection(const Eigen::MatrixXc
 [[nodiscard]] Eigen::MatrixXd FilteredBackProjection::reconstruct() {
     Eigen::ArrayXd row_indices = Eigen::ArrayXd::LinSpaced(x_dim, 0, x_dim - 1) - x_dim/2;
     Eigen::ArrayXd col_indices = Eigen::ArrayXd::LinSpaced(y_dim, 0, y_dim - 1) - y_dim/2;
-    for (int i = 0; i < M; i++) {
-        double c = cosTheta[i];
-        double s = sinTheta[i];
-        int half_N = N/2;
-        for (int col = 0; col < y_dim; col++) {
+    #pragma omp parallel for schedule(static)
+    for (int col = 0; col < y_dim; col++) {
+        for (int i = 0; i < M; i++) {
+            double c = cosTheta[i];
+            double s = sinTheta[i];
+            int half_N = N/2;
             double val = col_indices[col]*c + static_cast<double>(half_N);
             for (int row = 0; row < x_dim; row++) {
                 int t = static_cast<int>(std::round(val - row_indices[row]*s));

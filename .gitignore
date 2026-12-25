@@ -2,3 +2,5 @@
 __pycache__/
 data/sinogram.csv
 data/theta.csv
+.DS_Store
+build/out
